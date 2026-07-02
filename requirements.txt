@@ -1,0 +1,20 @@
+﻿# Core runtime
+# Install a PyTorch build matching your CUDA/CPU platform first if needed:
+# https://pytorch.org/get-started/locally/
+torch>=2.0
+torchvision>=0.15
+
+# Data processing and metrics
+numpy>=1.23
+pandas>=1.5
+scikit-learn>=1.2
+Pillow>=9.0
+
+# Training utilities and visualization
+tqdm>=4.64
+matplotlib>=3.7
+tensorboard>=2.12
+
+# Optional text encoder for the tri-modal teacher
+transformers>=4.56,<5.0
+tokenizers>=0.22,<0.23

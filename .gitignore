@@ -1,0 +1,51 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# IDE/editor
+.idea/
+.vscode/
+
+# Experiment outputs and caches
+.cache/
+output/
+runs/
+wandb/
+assets/
+
+# Local datasets
+mimic_part_jpg/
+CheXpert-v1.0-small/
+NIH ChestX-ray14/
+PadChest_JPG2/
+vinDR-cxr/
+
+# Local pretrained/checkpoint files
+pretrain/
+models/
+*.pth
+*.pt
+*.ckpt
+
+# Reviewer-response and manuscript-local files not included in code release
+re/
+rebuttal.md
+Reviewer*.md
+ToCARD__Topology_aware_Collaborative_Adaptive_Region_Distillation_for_Generalizable_Chest_X_ray_Classification/
+medclip_auc.eps
+
+# Third-party baseline repositories are not redistributed
+CAT-KD-master/
+variational-knowledge-distillation-main/
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
