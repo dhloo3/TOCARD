@@ -47,119 +47,119 @@ LABEL_NAMES = ["CHF", "Normal", "Pneumonia"]
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Unified zero-shot evaluation for NIH ChestX-ray14 / PadChest / VinDR-CXR."
-    )
+)
     parser.add_argument(
         "--dataset",
         type=str,
         default="nih",
         choices=["nih", "padchest", "vindr"],
         help="Target evaluation dataset.",
-    )
+)
     parser.add_argument(
         "--model-path",
         type=str,
         default="output/phase4_topology_flow__with/topology_best_model.pth",
         help="Path to trained student checkpoint (relative to project root or absolute).",
-    )
+)
     parser.add_argument(
         "--nih-dir",
         type=str,
         default="NIH ChestX-ray14",
         help="NIH root directory (contains Data.csv and images).",
-    )
+)
     parser.add_argument(
         "--split",
         type=str,
         default="data",
         help="Dataset split key for loader. Use 'data' for full Data.csv.",
-    )
+)
     parser.add_argument(
         "--csv-filename",
         type=str,
         default="Data.csv",
         help="CSV filename under dataset root.",
-    )
+)
     parser.add_argument(
         "--padchest-dir",
         type=str,
         default="PadChest_JPG2",
         help="PadChest package root.",
-    )
+)
     parser.add_argument(
         "--padchest-csv",
         type=str,
         default="padchest_3class_mapped_exclusive.csv",
         help="PadChest mapped CSV path (relative to --padchest-dir or absolute).",
-    )
+)
     parser.add_argument(
         "--vindr-dir",
         type=str,
         default="vinDR-cxr",
         help="VinDR-CXR root directory.",
-    )
+)
     parser.add_argument(
         "--vindr-csv",
         type=str,
         default="vindr_3class_mapped_exclusive.csv",
         help="VinDR mapped CSV path (relative to --vindr-dir or absolute).",
-    )
+)
     parser.add_argument(
         "--mapping-policy",
         type=str,
         default="priority",
         choices=["priority", "exclusive", "clean_strict"],
         help="3-class mapping strategy.",
-    )
+)
     parser.add_argument(
         "--eval-mode",
         type=str,
         default="baseline",
         choices=["baseline", "tta_prior_shift"],
         help="Evaluation mode.",
-    )
+)
     parser.add_argument(
         "--source-prior",
         type=str,
         default="0.75372,0.20550,0.04078",
         help="Source class prior for tta_prior_shift (CHF,Normal,Pneumonia).",
-    )
+)
     parser.add_argument(
         "--batch-size",
         type=int,
         default=BATCH_SIZE,
         help="Inference batch size.",
-    )
+)
     parser.add_argument(
         "--num-workers",
         type=int,
         default=NUM_WORKERS,
         help="DataLoader workers.",
-    )
+)
     parser.add_argument(
         "--max-samples",
         type=int,
         default=0,
         help="Use only first N samples for quick validation (0 = all).",
-    )
+)
     parser.add_argument(
         "--device",
         type=str,
         default="auto",
         choices=["auto", "cuda", "cpu"],
         help="Inference device.",
-    )
+)
     parser.add_argument(
         "--save-dir",
         type=str,
         default="output/cross_domain_nih",
         help="Directory to save metrics.",
-    )
+)
     parser.add_argument(
         "--save-prefix",
         type=str,
         default="",
         help="Output file name prefix. Empty means auto by eval mode.",
-    )
+)
     return parser.parse_args()
 
 
@@ -192,7 +192,7 @@ def build_student(model_path: str, device: torch.device) -> torch.nn.Module:
         num_classes=NUM_CLASSES,
         pretrained=False,
         freeze_backbone=True,
-    ).to(device)
+).to(device)
 
     ckpt_path = Path(model_path)
     if not ckpt_path.is_absolute():
@@ -227,7 +227,7 @@ def build_loader(args, device: torch.device) -> DataLoader:
             mapping_policy=args.mapping_policy,
             num_workers=args.num_workers,
             max_samples=max_samples,
-        )
+)
 
     if args.dataset == "padchest":
         return read_padchest_3class(
@@ -239,7 +239,7 @@ def build_loader(args, device: torch.device) -> DataLoader:
             csv_filename=args.padchest_csv,
             num_workers=args.num_workers,
             max_samples=max_samples,
-        )
+)
 
     return read_vindr_3class(
         batchsize=args.batch_size,
@@ -250,7 +250,7 @@ def build_loader(args, device: torch.device) -> DataLoader:
         csv_filename=args.vindr_csv,
         num_workers=args.num_workers,
         max_samples=max_samples,
-    )
+)
 
 
 def _prepare_img(img: torch.Tensor) -> torch.Tensor:
@@ -349,7 +349,7 @@ def compute_metrics(y_true: np.ndarray, y_probs: np.ndarray, y_logits: np.ndarra
         target_names=LABEL_NAMES,
         output_dict=True,
         zero_division=0,
-    )
+)
 
     return {
         "accuracy": float(acc),
@@ -378,7 +378,7 @@ def print_metrics(
     metrics: dict,
     eval_mode: str,
     dataset_name: str,
-    fit_info: Optional[Dict] = None,
+    fit_Info: Optional[Dict] = None,
 ):
     print("\n" + "=" * 72)
     print(f"{dataset_name} Metrics ({eval_mode})")
@@ -395,11 +395,11 @@ def print_metrics(
     for name in LABEL_NAMES:
         v = metrics["auc_per_class"].get(name, float("nan"))
         print(f"  {name:10s}: {v:.4f}")
-    if fit_info:
+    # Implementation note.
         print("Fit Info       :")
-        print(f"  source_prior      : {fit_info.get('source_prior')}")
-        print(f"  pred_prior_before : {fit_info.get('pred_prior_before')}")
-        print(f"  bias              : {fit_info.get('bias')}")
+        print(f"  source_prior      : {fit_info .get('source_prior')}")
+        print(f"  pred_prior_before : {fit_info .get('pred_prior_before')}")
+        print(f"  bias              : {fit_info .get('bias')}")
 
 
 def _resolve_save_prefix(args) -> str:
@@ -411,7 +411,7 @@ def _resolve_save_prefix(args) -> str:
     return f"phase4_{ds}_tta_prior_shift"
 
 
-def save_outputs(args, metrics: dict, elapsed: float, fit_info: Optional[Dict] = None):
+def save_outputs(args, metrics: dict, elapsed: float, fit_Info: Optional[Dict] = None):
     save_dir = Path(args.save_dir)
     if not save_dir.is_absolute():
         save_dir = _ROOT / save_dir
@@ -435,7 +435,7 @@ def save_outputs(args, metrics: dict, elapsed: float, fit_info: Optional[Dict] =
         "num_workers": args.num_workers,
         "max_samples": args.max_samples,
         "elapsed_seconds": round(elapsed, 2),
-        "fit": fit_info if fit_info is not None else {},
+        "fit": fit_info  if fit_info  is not None else {},
         "metrics": metrics,
     }
 
@@ -463,7 +463,7 @@ def save_outputs(args, metrics: dict, elapsed: float, fit_info: Optional[Dict] =
         f"f1_macro     : {metrics['f1_macro']:.4f}",
         f"auc_macro    : {metrics['auc_macro']:.4f}",
     ]
-    if fit_info:
+    if fit_info is not None:
         lines.extend(
             [
                 f"source_prior      : {fit_info.get('source_prior')}",
@@ -499,7 +499,7 @@ def main():
     model = build_student(args.model_path, device)
 
     t0 = time.time()
-    fit_info = None
+    fit_info  = None
     dataset_name = {
         "nih": "NIH",
         "padchest": "PadChest",
@@ -509,13 +509,13 @@ def main():
     if args.eval_mode == "baseline":
         y_true, y_probs, y_logits = inference_on_loader(
             model, loader, device, desc=f"{dataset_name} baseline inference", use_tta=False
-        )
+)
         metrics = compute_metrics(y_true, y_probs, y_logits)
         metrics = enrich_metrics(metrics, y_probs)
     else:
         y_true, _, y_logits_tta = inference_on_loader(
             model, loader, device, desc=f"{dataset_name} TTA inference", use_tta=True
-        )
+)
         source_prior = parse_float_list(args.source_prior, expected_len=3)
         source_prior = source_prior / np.clip(source_prior.sum(), 1e-12, None)
         fit = prior_shift_on_logits(y_logits_tta, source_prior=source_prior)
@@ -523,7 +523,7 @@ def main():
         y_logits_after = fit["logits_after"]
         metrics = compute_metrics(y_true, y_probs_after, y_logits_after)
         metrics = enrich_metrics(metrics, y_probs_after)
-        fit_info = {
+        fit_info  = {
             "temperature": fit["temperature"],
             "source_prior": fit["source_prior"],
             "pred_prior_before": fit["pred_prior_before"],
@@ -531,9 +531,9 @@ def main():
         }
 
     elapsed = time.time() - t0
-    print_metrics(metrics, args.eval_mode, dataset_name=dataset_name, fit_info=fit_info)
+    print_metrics(metrics, args.eval_mode, dataset_name=dataset_name, fit_info =fit_info)
     print(f"\n[Time] {elapsed:.1f}s ({metrics['n_samples'] / max(elapsed, 1e-6):.1f} samples/s)")
-    save_outputs(args, metrics, elapsed, fit_info=fit_info)
+    save_outputs(args, metrics, elapsed, fit_info =fit_info)
 
 
 if __name__ == "__main__":

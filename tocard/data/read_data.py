@@ -22,11 +22,11 @@ def read_mimic(batchsize, data_dir='mimic_part_jpg', use_text=False,
                use_real_reports=False, reports_file=None):
     """
     Args:
-        batchsize: 批次大小
-        data_dir: 数据目录
-        use_text: 是否使用文本
-        use_real_reports: 是否使用真实的 MIMIC-CXR 报告
-        reports_file: MIMIC-CXR 报告文件路径（CSV格式）
+        # Implementation note.
+        # Implementation note.
+        # Implementation note.
+        # Implementation note.
+        # Implementation note.
     """
     data_transforms = {
         'train': transforms.Compose([
@@ -52,12 +52,12 @@ def read_mimic(batchsize, data_dir='mimic_part_jpg', use_text=False,
                                    batch_size=batchsize,
                                    shuffle=True,
                                    pin_memory=True
-                                   )
+)
     data_loader_test = DataLoader(dataset=image_datasets['test'],
                                   batch_size=batchsize,
                                   shuffle=False,
                                   pin_memory=True
-                                  )
+)
     
     return data_loader_train, data_loader_test
 
@@ -67,12 +67,12 @@ class dataset(Dataset):
                  use_real_reports=False, reports_file=None):
         """
         Args:
-            data_dir: 数据目录
-            mode: 'train' 或 'test'
-            transform: 图像变换
-            use_text: 是否使用文本
-            use_real_reports: 是否使用真实的 MIMIC-CXR 报告（而非模板）
-            reports_file: MIMIC-CXR 报告文件路径（CSV格式，需包含 DICOM_ID 和报告文本列）
+            # Implementation note.
+            # Implementation note.
+            # Implementation note.
+            # Implementation note.
+            # Implementation note.
+            # Implementation note.
         """
         self.root = data_dir
         self.mode = mode
@@ -81,14 +81,14 @@ class dataset(Dataset):
         self.use_real_reports = use_real_reports
         self.reports_file = reports_file
         
-        # 如果没有提供transform，使用默认的
+        # Implementation note.
         if self.T is None:
             self.T = transforms.Compose([
                 transforms.Resize((224, 224)),
                 transforms.ToTensor()
             ])
-        # 同时加载图像/标签列表（来自文件夹）和真实报告（来自CSV）
-        # 1. 从文件夹构建 idlist: [img_path, label_name]
+        # Implementation note.
+        # Dataset and label handling.
         self.labels = DEFAULT_3CLASS_LABELS
         self.labelsdict = DEFAULT_3CLASS_LABELSDICT
         self.samples = []  # list of (img_path, label_name, dicom_id)
@@ -97,12 +97,12 @@ class dataset(Dataset):
                 dicom_id = os.path.splitext(os.path.basename(fp))[0]
                 self.samples.append((fp, self.labels[i], dicom_id))
 
-        # 加载 gaze fixations.csv（用于 _load_gaze）
+        # Implementation note.
         self.csv = pd.read_csv(os.path.join(self.root, "gaze", "fixations.csv"))
 
-        # 2. 从 CSV 构建 dicom_id → 真实报告映射
+        # Implementation note.
         self.reports_dict = {}
-        self.mimic_csv_rows = {}  # dicom_id → full CSV row (含标签)
+        self.mimic_csv_rows = {}  # dicom_id → full CSV row 
 
         if self.use_text and self.use_real_reports and reports_file and os.path.exists(reports_file):
             try:
@@ -119,11 +119,11 @@ class dataset(Dataset):
                 if dicom_col and text_col:
                     for _, row in reports_df.iterrows():
                         raw_text = row[text_col]
-                        # text 列是 Python list 字符串（如 "['...','...']"），取第一项
+                        # Implementation note.
                         report_text = self._extract_first_report(raw_text)
                         if not report_text:
                             continue
-                        # 该行可能包含多个图像，取其中每个的 dicom_id
+                        # Implementation note.
                         raw_ids = row.get('image', '')
                         parsed_ids = self._parse_image_list(raw_ids)
                         for dicom_id in parsed_ids:
@@ -131,18 +131,18 @@ class dataset(Dataset):
                                 self.reports_dict[dicom_id] = report_text
                                 self.mimic_csv_rows[dicom_id] = row
                     loaded = len(self.reports_dict)
-                    print(f"[MIMICDataset] 成功加载 {loaded} 条真实报告（来自 {os.path.basename(reports_file)}）")
-                    # 统计覆盖率
+                    print(f"[MIMICDataset] info {loaded} (info {os.path.basename(reports_file)})")
+                    # Implementation note.
                     covered = sum(1 for _, _, did in self.samples if did in self.reports_dict)
-                    print(f"[MIMICDataset] 覆盖率: {covered}/{len(self.samples)} 图像有对应报告")
+                    print(f"[MIMICDataset] Info: {covered}/{len(self.samples)} info ")
                 else:
-                    print(f"[MIMICDataset] ⚠️ 报告中未找到 dicom 列（{dicom_col}）或文本列（{text_col}）")
-                    print(f"              可用列: {list(reports_df.columns)}")
+                    print(f"[MIMICDataset] ⚠️ missing DICOM column({dicom_col})({text_col})")
+                    print(f"              Info: {list(reports_df.columns)}")
             except Exception as e:
-                print(f"[MIMICDataset] ⚠️ 加载报告失败: {e}，将回退到模板文本")
+                print(f"[MIMICDataset] ⚠️ Info: {e}, info ")
                 self.use_real_reports = False
 
-        # 3. 模板文本（回退）
+        # Implementation note.
         self.medical_text_templates = {
             'CHF': [
                 "Patient reports shortness of breath and fatigue",
@@ -161,7 +161,7 @@ class dataset(Dataset):
             'pneumonia': [
                 "Fever, cough with productive sputum",
                 "Chest pain when breathing deeply",
-                "Recent upper respiratory infection",
+                "Recent upper respiratory info ection",
                 "Shortness of breath with exertion",
                 "Night sweats and chills reported"
             ]
@@ -173,7 +173,7 @@ class dataset(Dataset):
         return len(self.samples)
 
     def _parse_image_list(self, raw: str) -> list:
-        """把 CSV 的 'image' 列（如 "['files/...','files/...']"）解析成 dicom_id 列表。"""
+        """Implementation note."""
         if not raw or str(raw).strip() in ('', 'nan', '[]'):
             return []
         try:
@@ -185,7 +185,7 @@ class dataset(Dataset):
         return []
 
     def _extract_first_report(self, raw: str) -> str:
-        """把 CSV 的 'text' 列（如 "['Findings: ...', 'Findings: ...']"）解析出第一份报告。"""
+        """Implementation note."""
         if not raw or str(raw).strip() in ('', 'nan', '[]'):
             return ''
         try:
@@ -199,7 +199,7 @@ class dataset(Dataset):
         return ''
 
     def _load_gaze(self, dicom_id: str) -> np.ndarray:
-        """从 fixations.csv 加载单个图像的 gaze 热图。"""
+        """Implementation note."""
         gaze = np.zeros((224, 224), dtype=np.float32)
         idcsv = self.csv[self.csv["DICOM_ID"] == dicom_id]
         prev_t = 0.0
@@ -214,7 +214,7 @@ class dataset(Dataset):
             y = int(row["Y_ORIGINAL"])
             if 0 <= x < 224 and 0 <= y < 224:
                 gaze[y, x] += dt
-        # 归一化到 [0, 1]
+        # Implementation note.
         if gaze.max() - gaze.min() > 1e-6:
             gaze = (gaze - gaze.min()) / (gaze.max() - gaze.min())
         return gaze
@@ -306,20 +306,20 @@ def read_chexpert_3class(
             transforms.CenterCrop(224),
             transforms.ToTensor(),
         ]
-    )
+)
     ds = CheXpert3ClassDataset(
         data_dir=data_dir,
         split=split,
         transform=data_transform,
         use_text=use_text,
         frontal_only=frontal_only,
-    )
+)
     return DataLoader(
         dataset=ds,
         batch_size=batchsize,
         shuffle=False,
         pin_memory=pin_memory,
-    )
+)
 
 
 class CheXpert3ClassDataset(Dataset):
@@ -330,7 +330,7 @@ class CheXpert3ClassDataset(Dataset):
         transform=None,
         use_text=False,
         frontal_only=True,
-    ):
+):
         self.root = data_dir
         self.split = split
         self.T = transform
@@ -340,7 +340,7 @@ class CheXpert3ClassDataset(Dataset):
         if self.T is None:
             self.T = transforms.Compose(
                 [transforms.Resize((224, 224)), transforms.ToTensor()]
-            )
+)
 
         self.labels = DEFAULT_3CLASS_LABELS
         self.labelsdict = DEFAULT_3CLASS_LABELSDICT
@@ -366,7 +366,7 @@ class CheXpert3ClassDataset(Dataset):
             "pneumonia": [
                 "Fever, cough with productive sputum",
                 "Chest pain when breathing deeply",
-                "Recent upper respiratory infection",
+                "Recent upper respiratory info ection",
                 "Shortness of breath with exertion",
                 "Night sweats and chills reported",
             ],
@@ -412,7 +412,7 @@ class CheXpert3ClassDataset(Dataset):
         is_normal = self._as_pos(row.get("No Finding", 0.0))
         is_chf = self._as_pos(row.get("Cardiomegaly", 0.0)) or self._as_pos(
             row.get("Edema", 0.0)
-        )
+)
 
         positives = sum([is_pna, is_chf, is_normal])
         if positives != 1:
@@ -450,7 +450,7 @@ class CheXpert3ClassDataset(Dataset):
 
 
 # =============================================================================
-# NIH ChestX-ray14 三分类跨域数据集
+# Implementation note.
 # =============================================================================
 
 NIH_DISEASE_COLS = [
@@ -477,7 +477,7 @@ NIH_TEXT_TEMPLATES = {
     "Pneumonia": [
         "Fever, cough with productive sputum",
         "Chest pain when breathing deeply",
-        "Recent upper respiratory infection",
+        "Recent upper respiratory info ection",
         "Shortness of breath with exertion",
         "Night sweats and chills reported",
     ],
@@ -486,13 +486,13 @@ NIH_TEXT_TEMPLATES = {
 
 def _build_nih_image_index(data_dir: str) -> dict:
     """
-    递归扫描 data_dir 下所有 images_*/ 目录，建立 filename → 绝对路径 的字典。
+    # Implementation note.
 
     Args:
-        data_dir: NIH ChestX-ray14 根目录（包含 Datacrop-xxx/Datacrop/images_*/）
+        # Implementation note.
 
     Returns:
-        filename_to_path: {"00005822_004.png": "/abs/path/to/00005822_004.png", ...}
+        filename_to_path: {"00005822_004.png": "/abs/path/to/00005822_004.png",...}
     """
     root = data_dir
     filename_to_path = {}
@@ -507,21 +507,21 @@ def _build_nih_image_index(data_dir: str) -> dict:
                 fname = os.path.basename(fp)
                 if fname not in filename_to_path:
                     filename_to_path[fname] = fp
-    print(f"[NIH] 索引建立完成，共 {len(filename_to_path)} 张图片")
+    print(f"[NIH] info {len(filename_to_path)} info ")
     return filename_to_path
 
 
 def _nih_row_to_3class(row, mapping_policy: str = "priority") -> Optional[int]:
     """
-    将 NIH CSV 的一行映射到三分类标签。
+    # Implementation note.
 
-    规则：
+    # Implementation note.
       - CHF      = Cardiomegaly==1 OR Edema==1
       - Pneumonia = Pneumonia==1
-      - Normal   = 所有疾病列均为 0
+      - Normal   = info  0
 
     Returns:
-        0 (CHF) / 1 (Normal) / 2 (Pneumonia) / None（不命中）
+        0 (CHF) / 1 (Normal) / 2 (Pneumonia) / None
     """
     def _as_float(v) -> float:
         try:
@@ -546,7 +546,7 @@ def _nih_row_to_3class(row, mapping_policy: str = "priority") -> Optional[int]:
     ]
     other_cols_all_zero = all(_as_zero(row.get(col, 0.0)) for col in other_cols)
 
-    # Normal = 所有 14 个疾病列全为 0
+    # Implementation note.
     is_normal = all(_as_zero(row.get(col, 0.0)) for col in NIH_DISEASE_COLS)
 
     if mapping_policy not in {"priority", "exclusive", "clean_strict"}:
@@ -562,12 +562,12 @@ def _nih_row_to_3class(row, mapping_policy: str = "priority") -> Optional[int]:
             and _as_zero(row.get("Cardiomegaly", 0.0))
             and _as_zero(row.get("Edema", 0.0))
             and other_cols_all_zero
-        ):
+):
             return 2
         return None
 
     if mapping_policy == "exclusive":
-        # 互斥：恰好只有一个类别命中
+        # Implementation note.
         positives = sum([is_chf, is_pneumonia, is_normal])
         if positives != 1:
             return None
@@ -577,7 +577,7 @@ def _nih_row_to_3class(row, mapping_policy: str = "priority") -> Optional[int]:
             return 2
         return 1  # Normal
 
-    # priority（参考 CheXpert 规则优先级）:
+    # Dataset and label handling.
     # CHF > Pneumonia > Normal
     if is_chf:
         return 0
@@ -590,9 +590,9 @@ def _nih_row_to_3class(row, mapping_policy: str = "priority") -> Optional[int]:
 
 class NIH3ClassDataset(Dataset):
     """
-    NIH ChestX-ray14 三分类 Dataset，接口与 CheXpert3ClassDataset 完全一致。
+    # Implementation note.
 
-    标签映射：
+    # Implementation note.
       0 → CHF
       1 → Normal
       2 → Pneumonia
@@ -606,7 +606,7 @@ class NIH3ClassDataset(Dataset):
         use_text: bool = False,
         csv_filename: Optional[str] = None,
         mapping_policy: str = "priority",
-    ):
+):
         self.root = data_dir
         self.split = split
         self.T = transform
@@ -621,23 +621,23 @@ class NIH3ClassDataset(Dataset):
                 transforms.ToTensor(),
             ])
 
-        # 三分类标签（与 CheXpert3ClassDataset 一致风格）
+        # Dataset and label handling.
         self.labels = ["CHF", "Normal", "Pneumonia"]
         self.labelsdict = {"CHF": 0, "Normal": 1, "Pneumonia": 2}
 
-        # 加载 CSV
+        # Implementation note.
         if self.csv_filename is None:
             self.csv_filename = f"{split}.csv"
         csv_path = os.path.join(self.root, self.csv_filename)
         if not os.path.exists(csv_path):
-            raise FileNotFoundError(f"NIH CSV 不存在: {csv_path}")
+            raise FileNotFoundError(f"NIH CSV Info: {csv_path}")
         self.df = pd.read_csv(csv_path)
         total_rows = len(self.df)
 
-        # 建立文件名 → 路径 索引
+        # Implementation note.
         self.filename_to_path = _build_nih_image_index(self.root)
 
-        # 逐行筛选有效样本
+        # Implementation note.
         self.rows = []       # list of (img_path, label_int)
         missing_count = 0
         class_counts = {0: 0, 1: 0, 2: 0}
@@ -659,10 +659,10 @@ class NIH3ClassDataset(Dataset):
 
         print(
             f"[NIH3ClassDataset] split={split}, csv={self.csv_filename}, "
-            f"mapping_policy={self.mapping_policy}, 原始 CSV 行数={total_rows}, "
-            f"有效样本={len(self.rows)}, missing 图片={missing_count}"
-        )
-        print(f"  类别分布: CHF={class_counts[0]}, Normal={class_counts[1]}, Pneumonia={class_counts[2]}")
+            f"mapping_policy={self.mapping_policy}, info  CSV info ={total_rows}, "
+            f"info ={len(self.rows)}, missing info ={missing_count}"
+)
+        print(f"  Info: CHF={class_counts[0]}, Normal={class_counts[1]}, Pneumonia={class_counts[2]}")
 
     def __len__(self):
         return len(self.rows)
@@ -703,21 +703,21 @@ def read_nih_3class(
     max_samples: Optional[int] = None,
 ):
     """
-    NIH ChestX-ray14 跨域推理 Loader，与 read_chexpert_3class() 接口完全对齐。
+    NIH ChestX-ray14 info  Loader, info  read_chexpert_3class() info .
 
     Args:
-        batchsize: 批次大小
-        data_dir: NIH ChestX-ray14 根目录（包含 Data.csv / train.csv / val.csv / test.csv）
-        split: 取值 train / val / test / data / all / full
-        use_text: 是否返回文本模板
-        pin_memory: 是否开启 pin_memory 加速
-        csv_filename: 指定 CSV 文件名（如 Data.csv），默认根据 split 推断
+        # Implementation note.
+        # Implementation note.
+        # Implementation note.
+        # Implementation note.
+        # Implementation note.
+        # Implementation note.
         mapping_policy: priority | exclusive | clean_strict
-        num_workers: DataLoader worker 数
-        max_samples: 可选，仅取前 N 条样本（用于快速验证）
+        # Implementation note.
+        # Implementation note.
 
     Returns:
-        DataLoader，返回 (img, label, gaze) 或 (img, label, gaze, text)
+        DataLoader, (img, label, gaze) (img, label, gaze, text)
     """
     data_transform = transforms.Compose([
         transforms.Resize(256),
@@ -737,7 +737,7 @@ def read_nih_3class(
         use_text=use_text,
         csv_filename=csv_filename,
         mapping_policy=mapping_policy,
-    )
+)
     if max_samples is not None and max_samples > 0 and max_samples < len(ds):
         ds = Subset(ds, list(range(max_samples)))
     return DataLoader(
@@ -746,7 +746,7 @@ def read_nih_3class(
         shuffle=False,
         pin_memory=pin_memory,
         num_workers=num_workers,
-    )
+)
 
 
 # =============================================================================
@@ -771,7 +771,7 @@ PADCHEST_TEXT_TEMPLATES = {
     "Pneumonia": [
         "Fever, cough with productive sputum",
         "Chest pain when breathing deeply",
-        "Recent upper respiratory infection",
+        "Recent upper respiratory info ection",
         "Shortness of breath with exertion",
         "Night sweats and chills reported",
     ],
@@ -797,7 +797,7 @@ class PadChest3ClassDataset(Dataset):
         transform=None,
         use_text: bool = False,
         csv_filename: str = "padchest_3class_mapped_exclusive.csv",
-    ):
+):
         self.root = data_dir
         self.split = split
         self.T = transform
@@ -824,7 +824,7 @@ class PadChest3ClassDataset(Dataset):
             else:
                 raise FileNotFoundError(
                     f"PadChest mapped CSV not found: {p1} or {p2}"
-                )
+)
         if not csv_path.exists():
             raise FileNotFoundError(f"PadChest mapped CSV not found: {csv_path}")
 
@@ -836,7 +836,7 @@ class PadChest3ClassDataset(Dataset):
             if "split" not in self.df.columns:
                 raise ValueError(
                     f"CSV {csv_path} has no 'split' column, cannot filter split={self.split}"
-                )
+)
             self.df = self.df[
                 self.df["split"].astype(str).str.strip().str.lower() == split_l
             ].copy()
@@ -865,11 +865,11 @@ class PadChest3ClassDataset(Dataset):
             f"raw_rows={total_rows}, filtered_rows={len(self.df)}, "
             f"usable={len(self.rows)}, missing_images={missing_count}, "
             f"invalid_label={invalid_label_count}"
-        )
+)
         print(
             f"  class_counts: CHF={class_counts[0]}, Normal={class_counts[1]}, "
             f"Pneumonia={class_counts[2]}"
-        )
+)
 
     def _parse_label(self, row) -> Optional[int]:
         if "label" in row and not pd.isna(row["label"]):
@@ -946,7 +946,7 @@ def read_padchest_3class(
         transform=data_transform,
         use_text=use_text,
         csv_filename=csv_filename,
-    )
+)
     if max_samples is not None and max_samples > 0 and max_samples < len(ds):
         ds = Subset(ds, list(range(max_samples)))
     return DataLoader(
@@ -955,7 +955,7 @@ def read_padchest_3class(
         shuffle=False,
         pin_memory=pin_memory,
         num_workers=num_workers,
-    )
+)
 
 
 # =============================================================================
@@ -975,7 +975,7 @@ VINDR_TEXT_TEMPLATES = {
     ],
     "Pneumonia": [
         "Patchy air-space opacity consistent with pneumonia",
-        "Focal pulmonary consolidation suspicious for infection",
+        "Focal pulmonary consolidation suspicious for info ection",
         "Infiltrative lung opacity suggestive of pneumonia",
     ],
 }
@@ -999,7 +999,7 @@ class VinDR3ClassDataset(Dataset):
         transform=None,
         use_text: bool = False,
         csv_filename: str = "vindr_3class_mapped_exclusive.csv",
-    ):
+):
         self.root = data_dir
         self.split = split
         self.T = transform
@@ -1026,7 +1026,7 @@ class VinDR3ClassDataset(Dataset):
             else:
                 raise FileNotFoundError(
                     f"VinDR mapped CSV not found: {p1} or {p2}"
-                )
+)
         if not csv_path.exists():
             raise FileNotFoundError(f"VinDR mapped CSV not found: {csv_path}")
 
@@ -1038,7 +1038,7 @@ class VinDR3ClassDataset(Dataset):
             if "split" not in self.df.columns:
                 raise ValueError(
                     f"CSV {csv_path} has no 'split' column, cannot filter split={self.split}"
-                )
+)
             self.df = self.df[
                 self.df["split"].astype(str).str.strip().str.lower() == split_l
             ].copy()
@@ -1058,7 +1058,7 @@ class VinDR3ClassDataset(Dataset):
             img_path = self._resolve_image_path(
                 str(row.get("image_path", "")).strip(),
                 split_name=row_split,
-            )
+)
             if img_path is None:
                 missing_count += 1
                 continue
@@ -1071,11 +1071,11 @@ class VinDR3ClassDataset(Dataset):
             f"raw_rows={total_rows}, filtered_rows={len(self.df)}, "
             f"usable={len(self.rows)}, missing_images={missing_count}, "
             f"invalid_label={invalid_label_count}"
-        )
+)
         print(
             f"  class_counts: CHF={class_counts[0]}, Normal={class_counts[1]}, "
             f"Pneumonia={class_counts[2]}"
-        )
+)
 
     def _parse_label(self, row) -> Optional[int]:
         if "label" in row and not pd.isna(row["label"]):
@@ -1156,7 +1156,7 @@ def read_vindr_3class(
         transform=data_transform,
         use_text=use_text,
         csv_filename=csv_filename,
-    )
+)
     if max_samples is not None and max_samples > 0 and max_samples < len(ds):
         ds = Subset(ds, list(range(max_samples)))
     return DataLoader(
@@ -1165,7 +1165,7 @@ def read_vindr_3class(
         shuffle=False,
         pin_memory=pin_memory,
         num_workers=num_workers,
-    )
+)
 
 
 # =============================================================================
@@ -1182,12 +1182,12 @@ if __name__ == "__main__":
             data_dir="NIH ChestX-ray14",
             split="train",
             use_text=True,
-        )
+)
 
         dataset_size = len(nih_loader.dataset)
-        print(f"\n[信息] 数据集样本数: {dataset_size}")
+        print(f"\n[INFO] Info: {dataset_size}")
 
-        # 取第一个 batch
+        # Implementation note.
         batch = next(iter(nih_loader))
         if len(batch) == 4:
             img_b, label_b, gaze_b, text_b = batch
@@ -1195,30 +1195,30 @@ if __name__ == "__main__":
             img_b, label_b, gaze_b = batch
             text_b = None
 
-        print(f"[形状] img:    {img_b.shape}    (预期 [B, 3, 224, 224])")
-        print(f"[形状] label:  {label_b.shape}   (预期 [B])")
-        print(f"[形状] gaze:   {gaze_b.shape}   (预期 [B, 56, 56])")
+        print(f"[INFO] img:    {img_b.shape}    (info [B, 3, 224, 224])")
+        print(f"[INFO] label:  {label_b.shape}   (info [B])")
+        print(f"[INFO] gaze:   {gaze_b.shape}   (info [B, 56, 56])")
         if text_b is not None:
-            print(f"[文本] type={type(text_b)}, len={len(text_b)}")
-            print(f"[文本] 示例: {text_b[0][:80]}...")
+            print(f"[INFO] type={type(text_b)}, len={len(text_b)}")
+            print(f"[INFO] Info: {text_b[0][:80]}...")
         else:
-            print("[文本] use_text=False，未返回文本")
+            print("[INFO] use_text=False, info ")
 
-        # 类别分布
+        # Implementation note.
         all_labels = []
         for batch in nih_loader:
             all_labels.append(batch[1])
         all_labels = torch.cat(all_labels, dim=0)
-        print(f"\n[统计] 类别分布:")
+        print(f"\n[INFO] Info:")
         for name, idx in {"CHF": 0, "Normal": 1, "Pneumonia": 2}.items():
             count = (all_labels == idx).sum().item()
             print(f"  {name:10s}: {count} ({100*count/len(all_labels):.1f}%)")
 
-        print("\n[成功] Smoke test 通过！")
+        print("\n[INFO] Smoke test info ！")
 
     except FileNotFoundError as e:
-        print(f"\n[错误] 文件未找到，请确认目录路径是否正确: {e}")
+        print(f"\n[INFO] Info: {e}")
     except Exception as e:
-        print(f"\n[错误] Smoke test 失败: {e}")
+        print(f"\n[INFO] Smoke test Info: {e}")
         import traceback
         traceback.print_exc()

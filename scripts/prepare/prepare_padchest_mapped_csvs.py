@@ -35,7 +35,7 @@ CHF_LABELS = {
 }
 
 PNEUMONIA_PROXY_LABELS = {
-    "infiltrates",
+    "info iltrates",
     "consolidation",
     "alveolar pattern",
     "air bronchogram",
@@ -47,50 +47,50 @@ VALID_POLICIES = {"priority", "exclusive", "clean_strict"}
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Prepare PadChest 3-class mapped CSV using grounded labels."
-    )
+)
     parser.add_argument(
         "--padchest-dir",
         type=str,
         default="PadChest_JPG2",
         help="PadChest package root.",
-    )
+)
     parser.add_argument(
         "--annotation-file",
         type=str,
         default="annotation.json",
         help="Annotation JSON under --padchest-dir.",
-    )
+)
     parser.add_argument(
         "--grounded-file",
         type=str,
         default="grounded_reports_20240819.json",
         help="Grounded report JSON under --padchest-dir.",
-    )
+)
     parser.add_argument(
         "--images-subdir",
         type=str,
         default="PadChest_JPG2",
         help="Image subdir under --padchest-dir.",
-    )
+)
     parser.add_argument(
         "--mapping-policy",
         type=str,
         default="exclusive",
         choices=sorted(list(VALID_POLICIES)),
         help="Mapping strategy: priority | exclusive | clean_strict.",
-    )
+)
     parser.add_argument(
         "--out-csv",
         type=str,
         default="",
         help="Output CSV path. Empty => auto name under --padchest-dir.",
-    )
+)
     parser.add_argument(
         "--out-summary",
         type=str,
         default="",
         help="Output summary JSON path. Empty => auto name under --padchest-dir.",
-    )
+)
     return parser.parse_args()
 
 
@@ -324,12 +324,12 @@ def main():
     grounded_index, grounded_stats = build_grounded_index(
         grounded_data=grounded_data,
         policy=args.mapping_policy,
-    )
+)
     rows, row_stats = build_rows(
         annotation_obj=annotation_obj,
         grounded_index=grounded_index,
         images_root=images_root,
-    )
+)
 
     df = pd.DataFrame(rows)
     if not df.empty:
@@ -337,7 +337,7 @@ def main():
         df["_split_order"] = df["split"].map(split_order).fillna(999).astype(int)
         df = df.sort_values(by=["_split_order", "split", "image_id"]).drop(
             columns=["_split_order"]
-        )
+)
 
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     out_summary.parent.mkdir(parents=True, exist_ok=True)
@@ -376,7 +376,7 @@ def main():
             f"CHF={all_counts.get('CHF', 0)}, "
             f"Normal={all_counts.get('Normal', 0)}, "
             f"Pneumonia={all_counts.get('Pneumonia', 0)}"
-        )
+)
 
 
 if __name__ == "__main__":

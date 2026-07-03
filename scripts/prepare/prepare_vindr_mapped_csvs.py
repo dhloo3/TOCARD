@@ -32,68 +32,68 @@ VALID_POLICIES = {"priority", "exclusive", "clean_strict"}
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Prepare VinDR-CXR 3-class mapped CSV from COCO annotations."
-    )
+)
     parser.add_argument(
         "--vindr-dir",
         type=str,
         default="vinDR-cxr",
         help="VinDR-CXR package root.",
-    )
+)
     parser.add_argument(
         "--annotations-dir",
         type=str,
         default="annotations",
         help="Annotations subdir under --vindr-dir.",
-    )
+)
     parser.add_argument(
         "--images-dir",
         type=str,
         default="images",
         help="Images subdir under --vindr-dir.",
-    )
+)
     parser.add_argument(
         "--train-json",
         type=str,
         default="instances_train.json",
         help="Train annotation JSON filename under --annotations-dir.",
-    )
+)
     parser.add_argument(
         "--val-json",
         type=str,
         default="instances_val.json",
         help="Val annotation JSON filename under --annotations-dir.",
-    )
+)
     parser.add_argument(
         "--mapping-policy",
         type=str,
         default="exclusive",
         choices=sorted(list(VALID_POLICIES)),
         help="Mapping strategy: priority | exclusive | clean_strict.",
-    )
+)
     parser.add_argument(
         "--chf-labels",
         type=str,
         default="Cardiomegaly",
         help="Comma-separated category names mapped to CHF.",
-    )
+)
     parser.add_argument(
         "--pneumonia-labels",
         type=str,
         default="Consolidation,Lung Opacity,Infiltration",
         help="Comma-separated category names mapped to Pneumonia.",
-    )
+)
     parser.add_argument(
         "--out-csv",
         type=str,
         default="",
         help="Output CSV path. Empty => auto name under --vindr-dir.",
-    )
+)
     parser.add_argument(
         "--out-summary",
         type=str,
         default="",
         help="Output summary JSON path. Empty => auto name under --vindr-dir.",
-    )
+)
     return parser.parse_args()
 
 
@@ -221,7 +221,7 @@ def load_coco_split(
                 "matched_chf": bool(any(lb in chf_labels for lb in labels)),
                 "matched_pneumonia": bool(any(lb in pna_labels for lb in labels)),
             }
-        )
+)
         mapped_counter[label_name] += 1
 
     stats = {
@@ -260,7 +260,7 @@ def main():
             policy=args.mapping_policy,
             chf_labels=chf_labels,
             pna_labels=pna_labels,
-        )
+)
         all_rows.extend(rows)
         split_stats.append(stats)
 
@@ -315,7 +315,7 @@ def main():
             f"  CHF={all_counter.get('CHF', 0)}, "
             f"Normal={all_counter.get('Normal', 0)}, "
             f"Pneumonia={all_counter.get('Pneumonia', 0)}"
-        )
+)
     else:
         print("[WARN] No mapped rows were generated.")
 

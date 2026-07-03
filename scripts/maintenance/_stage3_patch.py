@@ -1,4 +1,9 @@
-"""Stage 3 patch: rewrite train_one_epoch and validate in train_topology_flow.py"""
+"""
+Maintenance helper for applying an older Stage-3 region-decomposition patch.
+
+This file is kept for reproducibility of previous code-generation steps and is
+not part of the normal training pipeline.
+"""
 import re
 from pathlib import Path
 
@@ -6,8 +11,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 filepath = PROJECT_ROOT / "scripts" / "train" / "train_topology_flow.py"
 content = filepath.read_text(encoding="utf-8")
 
-# ── 1. 替换 train_one_epoch ──────────────────────────────────────────────
-old_fn = r"""# ── 单 epoch 训练 ─────────────────────────────────────────────────────────────
+# Training loop handling.
+old_fn = r"""# ── info  epoch info ─────────────────────────────────────────────────────────────
 def train_one_epoch\(loader, teacher, student, criterion, optimizer, device, epoch\):
     teacher\.eval\(\)
     student\.train\(\)
@@ -21,30 +26,30 @@ def train_one_epoch\(loader, teacher, student, criterion, optimizer, device, epo
         gaze = gaze\.to\(device\)
         texts = list\(texts\)
 
-        # ── Teacher 前向（冻结，no_grad）─────────────────────────────────
+        # Model setup.
         try:
             with torch\.no_grad\(\):
-                _, attn_teacher = teacher\(imgs, texts, gaze, return_attn=True\)   # A_T 或 A_T\^flow
+                _, attn_teacher = teacher\(imgs, texts, gaze, return_attn=True\)   # A_T A_T\^flow
         except RuntimeError as e:
             if "cuda" in str\(e\)\.lower\(\) or "illegal" in str\(e\)\.lower\(\):
                 log\.error\(f"  \[CUDA Error batch \{batch_idx\}\] imgs=\{imgs\.shape\} gaze=\{gaze\.shape\} texts=\{len\(texts\)\}"\)
-                log\.error\(f"  CUDA错误: \{e\}"\)
+                log\.error\(f"  CUDAInfo: \{e\}"\)
                 torch\.cuda\.empty_cache\(\)
                 continue
             raise
 
-        # ── Student 前向 ───────────────────────────────────────────────
+        # Model setup.
         try:
-            logits_student, attn_student = student\(imgs, return_attn=True\)   # A_S 或 A_S\^flow
+            logits_student, attn_student = student\(imgs, return_attn=True\)   # A_S A_S\^flow
         except RuntimeError as e:
             if "cuda" in str\(e\)\.lower\(\) or "illegal" in str\(e\)\.lower\(\):
                 log\.error\(f"  \[CUDA Error batch \{batch_idx\}\] imgs=\{imgs\.shape\}"\)
-                log\.error\(f"  CUDA错误: \{e\}"\)
+                log\.error\(f"  CUDAInfo: \{e\}"\)
                 torch\.cuda\.empty_cache\(\)
                 continue
             raise
 
-        # ── 蒸馏损失 ───────────────────────────────────────────────────
+        # Implementation note.
         loss_dict = criterion\(logits_student, labels, attn_student, attn_teacher\)
         loss = loss_dict\["total"\]
 
@@ -69,7 +74,7 @@ def train_one_epoch\(loader, teacher, student, criterion, optimizer, device, epo
         "acc": total_correct / total_count,
     \}"""
 
-new_fn = """# ── 单 epoch 训练（Stage 3 区域分解版）───────────────────────────────────────
+new_fn = """# ── info  epoch (Stage 3 info)───────────────────────────────────────
 def train_one_epoch(loader, teacher, student, criterion, optimizer, device, epoch):
     teacher.eval()
     student.train()
@@ -86,7 +91,7 @@ def train_one_epoch(loader, teacher, student, criterion, optimizer, device, epoc
         gaze = gaze.to(device)
         texts = list(texts)
 
-        # ── Teacher 前向 ───────────────────────────────────────────────
+        # Model setup.
         try:
             with torch.no_grad():
                 if USE_REGIONAL:
@@ -101,12 +106,12 @@ def train_one_epoch(loader, teacher, student, criterion, optimizer, device, epoc
         except RuntimeError as e:
             if "cuda" in str(e).lower() or "illegal" in str(e).lower():
                 log.error(f"  [CUDA Error batch {batch_idx}] imgs={imgs.shape} gaze={gaze.shape} texts={len(texts)}")
-                log.error(f"  CUDA错误: {e}")
+                log.error(f"  CUDAInfo: {e}")
                 torch.cuda.empty_cache()
                 continue
             raise
 
-        # ── Student 前向 ───────────────────────────────────────────────
+        # Model setup.
         try:
             if USE_REGIONAL:
                 student_out = student(imgs, return_regions=True)
@@ -121,16 +126,16 @@ def train_one_epoch(loader, teacher, student, criterion, optimizer, device, epoc
         except RuntimeError as e:
             if "cuda" in str(e).lower() or "illegal" in str(e).lower():
                 log.error(f"  [CUDA Error batch {batch_idx}] imgs={imgs.shape}")
-                log.error(f"  CUDA错误: {e}")
+                log.error(f"  CUDAInfo: {e}")
                 torch.cuda.empty_cache()
                 continue
             raise
 
-        # ── 区域蒸馏损失 ──────────────────────────────────────────────
+        # Implementation note.
         if USE_REGIONAL:
             pseudo_labels = generate_pseudo_labels(
                 attn_teacher, tau_high=TAU_HIGH, tau_low=TAU_LOW
-            )
+)
             loss_dict = criterion(
                 logits_student=logits_student,
                 y_true=labels,
@@ -140,7 +145,7 @@ def train_one_epoch(loader, teacher, student, criterion, optimizer, device, epoc
                 A_S_core=A_S_core, A_S_ctx=A_S_ctx, A_S_bg=A_S_bg,
                 pseudo_labels=pseudo_labels,
                 masks_T_logits=teacher_out["mask_logits"],
-            )
+)
         else:
             loss_dict = criterion(logits_student, labels, attn_student, attn_teacher)
 
@@ -185,8 +190,8 @@ def train_one_epoch(loader, teacher, student, criterion, optimizer, device, epoc
 import re as _re
 
 # Simpler approach: find the function by its start comment and end at the next def or decorator
-start_marker = "# ── 单 epoch 训练 ─────────────────────────────────────────────────────────────"
-end_marker   = "\n\n# ── 验证 ─"
+start_marker = "# ── info  epoch info ─────────────────────────────────────────────────────────────"
+end_marker   = "\n\n# ── info ─"
 
 s = content.find(start_marker)
 e = content.find(end_marker)
@@ -197,21 +202,21 @@ if s >= 0 and e >= 0:
 else:
     print(f"NOT FOUND: start={s}, end={e}")
     # Try to find what's there
-    idx = content.find("# ── 单 epoch")
+    idx = content.find("# ── info  epoch")
     if idx >= 0:
         print(f"Start found at {idx}, context: {repr(content[idx:idx+200])}")
-    idx2 = content.find("# ── 验证")
+    idx2 = content.find("# ── info ")
     if idx2 >= 0:
         print(f"End found at {idx2}")
 
 # ── 2. Replace validate function ───────────────────────────────────────────
-old_validate_start = "# ── 验证 ─────────────────────────────────────────────────────────────────────"
-validate_end_marker = "\n\n# ── 注意力可视化 ──────────────────────────────────────────────────────────────"
+old_validate_start = "# ── info ─────────────────────────────────────────────────────────────────────"
+validate_end_marker = "\n\n# ── info ──────────────────────────────────────────────────────────────"
 
 s2 = content.find(old_validate_start)
 e2 = content.find(validate_end_marker)
 if s2 >= 0 and e2 >= 0:
-    new_validate = '''# ── 验证（Stage 3 区域分解版）──────────────────────────────────────────────
+    new_validate = '''# ── (Stage 3 info)──────────────────────────────────────────────
 @torch.no_grad()
 def validate(loader, teacher, student, criterion, device, phase="Val"):
     teacher.eval()
@@ -252,7 +257,7 @@ def validate(loader, teacher, student, criterion, device, phase="Val"):
                         A_S_core=A_S_core, A_S_ctx=A_S_ctx, A_S_bg=A_S_bg,
                         pseudo_labels=pseudo_labels,
                         masks_T_logits=teacher_out["mask_logits"],
-                    )
+)
                 else:
                     _, attn_teacher = teacher(imgs, texts, gaze, return_attn=True)
                     logits_student, attn_student = student(imgs, return_attn=True)
@@ -260,7 +265,7 @@ def validate(loader, teacher, student, criterion, device, phase="Val"):
         except RuntimeError as e:
             if "cuda" in str(e).lower() or "illegal" in str(e).lower():
                 log.error(f"  [CUDA Error Val batch] imgs={imgs.shape}")
-                log.error(f"  CUDA错误: {e}")
+                log.error(f"  CUDAInfo: {e}")
                 torch.cuda.empty_cache()
                 continue
             raise
@@ -302,15 +307,15 @@ def validate(loader, teacher, student, criterion, device, phase="Val"):
 else:
     print(f"NOT FOUND validate: start={s2}, end={e2}")
 
-# ── 3. Patch log.info in main loop ────────────────────────────────────────
-# Replace the log.info for distill loss to handle both modes
+# Implementation note.
+# Loss configuration.
 old_log = '''    log.info(
         f"  Train  loss={train_metrics['loss']:.4f}  "
         f"task={train_metrics['task']:.4f}  "
         f"dist={train_metrics['distill']:.4f}  "
         f"acc={train_metrics['acc']:.4f}  "
         f"λ={lw:.2f}"
-    )'''
+)'''
 
 new_log = '''    log.info(
         f"  Train  loss={train_metrics['loss']:.4f}  "
@@ -321,27 +326,27 @@ new_log = '''    log.info(
         f"{'[Stage3] mask=' + f'{train_metrics.get('"'"'L_mask'"'"', 0):.4f}  ' if USE_REGIONAL else '""}" +
         f"{'[Stage3] KL=' + f'{train_metrics.get('"'"'L_KL_region'"'"', 0):.4f}  ' if USE_REGIONAL else '""}" +
         f"λ={lw:.2f}"
-    )'''
+)'''
 
 if old_log in content:
     content = content.replace(old_log, new_log, 1)
-    print("Patched log.info")
+    print("Patched log.info ")
 else:
     print("Log patch not found (may already be patched)")
 
 # ── 4. Add region viz function after save_attention_comparison ──────────────
-old_viz_end = "# ── 保存最佳模型 ─────────────────────────────────────────────────────────────"
+old_viz_end = "# ── info ─────────────────────────────────────────────────────────────"
 new_viz_func = '''def save_regional_analysis(
     teacher, student, loader, device, epoch, save_dir, num_samples=5
 ):
     """
-    Stage 3 区域分解可视化（6行 x n列）：
-        Row 0: 原图
+    # Implementation note.
+        # Implementation note.
         Row 1: Teacher A_T^flow
-        Row 2: Teacher masks [core / ctx / bg] 热力图
-        Row 3: |T_core - S_core| 差值
+        Row 2: Teacher masks [core / ctx / bg] info 
+        # Implementation note.
         Row 4: Student A_S^flow
-        Row 5: Student masks 热力图
+        # Implementation note.
     """
     import matplotlib.pyplot as plt
 
@@ -370,7 +375,7 @@ new_viz_func = '''def save_regional_analysis(
     region_cmaps = ["Reds", "Greens", "Blues"]
 
     for i in range(n):
-        # Row 0: 原图
+        # Visualization handling.
         img_disp = imgs_np[i].transpose(1, 2, 0)
         img_disp = img_disp * np.array([0.229, 0.224, 0.225]) + np.array([0.485, 0.456, 0.406])
         img_disp = np.clip(img_disp, 0, 1)
@@ -383,8 +388,8 @@ new_viz_func = '''def save_regional_analysis(
         axes[1, i].set_title("Teacher A_T^flow", fontsize=6)
         axes[1, i].axis("off")
 
-        # Row 2: Teacher masks（三区域均值作为综合指示）
-        mask_combo = masks_t[i].max(axis=0)  # [7, 7] 取能量最高的区域
+        # Model setup.
+        mask_combo = masks_t[i].max(axis=0)  # [7, 7] info 
         axes[2, i].imshow(mask_combo, cmap="viridis", vmin=0, vmax=1)
         axes[2, i].set_title("Teacher Masks (max region)", fontsize=5)
         axes[2, i].axis("off")
@@ -410,7 +415,7 @@ new_viz_func = '''def save_regional_analysis(
     path = save_dir / f"regional_analysis_epoch{epoch:03d}.png"
     fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
-    log.info(f"  [Viz] 保存区域分析: {path.name}")
+    log.info(f"  [Viz] Info: {path.name}")
 
 
 '''
@@ -426,26 +431,26 @@ old_viz_call = '''        if epoch % VIZ_FREQ == 0:
             save_attention_comparison(
                 teacher, student, mimic_test_loader, device, epoch, save_dir,
                 num_samples=VIZ_NUM_SAMPLES, use_topology=USE_TOPOLOGY
-            )
+)
             save_flow_analysis(
                 teacher, student, mimic_test_loader, device, epoch, save_dir,
                 num_samples=VIZ_NUM_SAMPLES
-            )'''
+)'''
 
 new_viz_call = '''        if epoch % VIZ_FREQ == 0:
             save_attention_comparison(
                 teacher, student, mimic_test_loader, device, epoch, save_dir,
                 num_samples=VIZ_NUM_SAMPLES, use_topology=USE_TOPOLOGY
-            )
+)
             save_flow_analysis(
                 teacher, student, mimic_test_loader, device, epoch, save_dir,
                 num_samples=VIZ_NUM_SAMPLES
-            )
+)
             if USE_REGIONAL:
                 save_regional_analysis(
                     teacher, student, mimic_test_loader, device, epoch, save_dir,
                     num_samples=VIZ_NUM_SAMPLES
-                )'''
+)'''
 
 if old_viz_call in content:
     content = content.replace(old_viz_call, new_viz_call, 1)
@@ -488,7 +493,7 @@ old_history_rec = '''    for k, v in {
     }.items():
         history[k].append(v)'''
 
-new_history_rec = '''    # ── 基本指标记录 ───────────────────────────────────────────────
+new_history_rec = '''    # ── info ───────────────────────────────────────────────
     for k, v in {
         "train_loss": train_metrics["loss"],
         "train_task": train_metrics["task"],
@@ -507,7 +512,7 @@ new_history_rec = '''    # ── 基本指标记录 ─────────
     }.items():
         history[k].append(v)
 
-    # ── Stage 3 区域指标记录 ─────────────────────────────────────────
+    # Implementation note.
     if USE_REGIONAL:
         for k in ["L_T_region", "L_mask", "L_KL_region"]:
             history[k].append(train_metrics.get(k, 0.0))'''

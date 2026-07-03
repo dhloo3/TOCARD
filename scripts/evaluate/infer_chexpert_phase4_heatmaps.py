@@ -40,51 +40,51 @@ CLASS_NAMES = ["CHF", "Normal", "Pneumonia"]
 def parse_args():
     parser = argparse.ArgumentParser(
         description="CheXpert phase4 inference + attention heatmap visualization."
-    )
+)
     parser.add_argument(
         "--model-path",
         type=str,
         default="output/phase4_topology_flow__with/topology_best_model.pth",
         help="Phase4 checkpoint path.",
-    )
+)
     parser.add_argument(
         "--chexpert-dir",
         type=str,
         default="CheXpert-v1.0-small",
         help="CheXpert root directory.",
-    )
+)
     parser.add_argument(
         "--split",
         type=str,
         default="valid",
         choices=["train", "valid"],
         help="CheXpert split.",
-    )
+)
     parser.add_argument(
         "--samples-per-class",
         type=int,
         default=2,
         help="Random samples per class.",
-    )
+)
     parser.add_argument(
         "--seed",
         type=int,
         default=42,
         help="Random seed.",
-    )
+)
     parser.add_argument(
         "--device",
         type=str,
         default="auto",
         choices=["auto", "cuda", "cpu"],
         help="Inference device.",
-    )
+)
     parser.add_argument(
         "--output-dir",
         type=str,
         default="output/phase4_chexpert_heatmaps",
         help="Output directory.",
-    )
+)
     return parser.parse_args()
 
 
@@ -104,7 +104,7 @@ def build_model(model_path: str, device: torch.device) -> torch.nn.Module:
         num_classes=NUM_CLASSES,
         pretrained=False,
         freeze_backbone=True,
-    ).to(device)
+).to(device)
 
     ckpt_path = Path(model_path)
     if not ckpt_path.is_absolute():
@@ -133,14 +133,14 @@ def build_dataset(chexpert_dir: str, split: str) -> CheXpert3ClassDataset:
             transforms.Resize((224, 224)),
             transforms.ToTensor(),
         ]
-    )
+)
     ds = CheXpert3ClassDataset(
         data_dir=str(data_root),
         split=split,
         transform=tfm,
         use_text=False,
         frontal_only=True,
-    )
+)
     print(f"[Data] split={split}, mapped_samples={len(ds)}")
     return ds
 
@@ -271,7 +271,7 @@ def main():
                 pred_name=pred_name,
                 pred_prob=pred_prob,
                 save_path=save_path,
-            )
+)
 
             rec = {
                 "class_name": cname,

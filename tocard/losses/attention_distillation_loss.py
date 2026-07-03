@@ -1,15 +1,8 @@
 """
-Phase 3: 注意力蒸馏损失
-===========================
-核心：KL 散度注意力蒸馏
-    L_distill = D_KL(P_T || Q_S)
+Attention distillation losses for teacher-student training.
 
-其中：
-    P_T = Softmax(A_T.flatten())   — Teacher 注意力概率分布
-    Q_S = LogSoftmax(A_S.flatten) — Student 注意力对数概率分布
-
-PyTorch KLDivLoss 接收 (input=log_prob, target=prob)，
-所以 Q_S 用 log_softmax，P_T 用 softmax。
+The core loss aligns flattened teacher and student attention distributions using
+KL divergence, with an optional schedule for the distillation weight.
 """
 
 import math
@@ -20,16 +13,16 @@ import torch.nn.functional as F
 
 class AttentionDistillationLoss(nn.Module):
     """
-    注意力蒸馏损失。
+    # Implementation note.
 
-    公式：
-        P_T = Softmax(A_T_flattened / T)    # Teacher 概率分布
-        Q_S = LogSoftmax(A_S_flattened / T) # Student 对数概率分布
+    # Implementation note.
+        P_T = Softmax(A_T_flattened / T)    # Teacher
+        Q_S = LogSoftmax(A_S_flattened / T) # Student
         L_distill = KLDivLoss(Q_S, P_T)     # reduction='batchmean'
 
     Args:
-        temperature: 温度参数 T > 1 时分布更平滑，默认 1.0（无需平滑）
-        reduction:   batchmean（推荐）/ mean / sum
+        # Implementation note.
+        # Implementation note.
     """
 
     def __init__(self, temperature: float = 1.0, reduction: str = "batchmean"):
@@ -41,24 +34,24 @@ class AttentionDistillationLoss(nn.Module):
         self,
         attn_student: torch.Tensor,   # A_S: [B, 1, H, W]
         attn_teacher: torch.Tensor,   # A_T: [B, 1, H, W]
-    ) -> torch.Tensor:
+) -> torch.Tensor:
         """
         Args:
-            attn_student: [B, 1, H, W] 学生注意力图
-            attn_teacher: [B, 1, H, W] 教师注意力图
+            attn_student: [B, 1, H, W] info 
+            attn_teacher: [B, 1, H, W] info 
 
         Returns:
-            loss: 标量张量
+            # Implementation note.
         """
         B, _, H, W = attn_student.shape
         assert attn_teacher.shape == (B, 1, H, W), \
             f"Shape mismatch: student {attn_student.shape} vs teacher {attn_teacher.shape}"
 
-        # 展平 → [B, H*W]
+        # Implementation note.
         s_flat = attn_student.flatten(1)          # [B, H*W]
         t_flat = attn_teacher.flatten(1)          # [B, H*W]
 
-        # Teacher: 普通 softmax → prob
+        # Model setup.
         # Student:  log_softmax → log_prob
         # PyTorch KLDivLoss: input=log_prob, target=prob
         t_prob = F.softmax(t_flat / self.temperature, dim=-1)
@@ -69,30 +62,28 @@ class AttentionDistillationLoss(nn.Module):
             s_logp,
             t_prob,
             reduction=self.reduction,
-        )
+)
 
-        # 如果用 batchmean，温度补偿（loss 乘 T²，否则 batchmean 会随 T 缩小）
+        # Loss configuration.
         if self.reduction == "batchmean":
             loss = loss * (self.temperature ** 2)
 
         return loss
 
 
-# ── 组合损失 ─────────────────────────────────────────────────────────────────
+# Implementation note.
 
 class DistillationLoss(nn.Module):
     """
-    组合损失：
+    # Implementation note.
         L_total = L_task + λ(t) * L_distill
 
-    λ(t) 调度策略（先弱 → 再强 → 再弱）：
-        epoch ∈ [0, warmup):     λ = peak * (epoch / warmup)     ← 线性 warmup，从 0 爬到峰值
-        epoch ∈ [warmup, total): λ = final + 0.5*(peak-final)*(1+cos(π*p))  ← cosine 衰减
-
-    设计理念：
-        - 前期 λ 很小：Student 先靠自己的分类头站稳脚跟，不被 Teacher 的 noisy attention 带偏
-        - 中期 λ 达到峰值：Student 有了一定判断力，再引入 Teacher 的知识进行精调
-        - 后期 λ 逐渐衰减：避免过拟合 Teacher，让分类头有最后适配的机会
+    λ(t) (info → info → info): 
+        epoch ∈ [0, warmup):     λ = peak * (epoch / warmup)     ← info  warmup, info  0 info 
+        epoch ∈ [warmup, total): λ = final + 0.5*(peak-final)*(1+cos(π*p))  ← cosine Info: 
+        # Implementation note.
+        # Implementation note.
+        # Implementation note.
     """
 
     def __init__(
@@ -101,20 +92,20 @@ class DistillationLoss(nn.Module):
         distill_weight: float = 0.5,
         temperature: float = 1.0,
         class_weights: torch.Tensor = None,
-    ):
+):
         super().__init__()
         self.task_weight = task_weight
         self.current_epoch = 0
-        self.distill_weight = 1.0  # 初始值，set_epoch 会更新
+        self.distill_weight = 1.0  # Info, set_epoch info 
 
         self.ce_loss = nn.CrossEntropyLoss(weight=class_weights)
         self.attn_loss = AttentionDistillationLoss(temperature=temperature)
 
     def set_epoch(self, epoch: int):
         """
-        两阶段 + 平滑指数衰减（改造：防止 over-distillation）。
-        - epoch < 10:   λ = 1.0（前期稳定，Student 站稳脚跟）
-        - epoch >= 10: λ = 0.3 + 0.7 * exp(-(epoch-10) / 5)（指数衰减，永不超过 1.0）
+        # Implementation note.
+        - epoch < 10:   λ = 1.0(Info, Student)
+        - epoch >= 10: λ = 0.3 + 0.7 * exp(-(epoch-10) / 5)(info  1.0)
         """
         self.current_epoch = epoch
         if epoch < 10:
@@ -129,7 +120,7 @@ class DistillationLoss(nn.Module):
         y_true: torch.Tensor,           # [B]
         attn_student: torch.Tensor,     # [B, 1, H, W]
         attn_teacher: torch.Tensor,    # [B, 1, H, W]
-    ) -> dict:
+) -> dict:
         """
         Returns:
             dict with keys: total, task, distill
@@ -145,13 +136,13 @@ class DistillationLoss(nn.Module):
         }
 
 
-# ── 快速测试 ──────────────────────────────────────────────────────────────────
+# Implementation note.
 
 if __name__ == "__main__":
     torch.manual_seed(42)
     B, H, W = 4, 7, 7
 
-    # 模拟不同分布的 attention
+    # Attention-flow handling.
     attn_s = torch.rand(B, 1, H, W)
     attn_s = attn_s / attn_s.flatten(1).sum(dim=1, keepdim=True).unsqueeze(-1).unsqueeze(-1)
     attn_t = torch.rand(B, 1, H, W)
@@ -162,4 +153,4 @@ if __name__ == "__main__":
     loss = loss_fn(attn_s, attn_t)
     print(f"Attention Distillation Loss: {loss.item():.6f}")
 
-    print("\n✅ AttentionDistillationLoss 测试通过")
+    print("\n✅ AttentionDistillationLoss info ")

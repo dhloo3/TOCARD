@@ -1,21 +1,8 @@
 """
-Phase 2.5: Teacher 独立预训练脚本
-===================================
-目标：让 Teacher 在图像+文本的联合监督下，成为"学霸专家"，
-      学到精准的视觉-语义对齐注意力 A_T。
+Train the tri-modal teacher model.
 
-训练逻辑（极简）：
-    X + T → Teacher(X, T) → logits
-    Loss = CrossEntropy(logits, y)           ← 唯一的任务损失
-    ← Backbone + AttentionModulator + Classifier 全开梯度
-
-保存策略：
-    - 按 val_auc 保存 best_model
-    - 同时保存 last_model 和训练曲线
-
-Teacher 进修完成后：
-    1. 其 A_T 已精准定位报告中提到的病灶区域
-    2. 可作为"标准答案"提供给 Student 进行蒸馏
+The teacher combines image, report, and gaze inputs to learn classification and
+spatial-attention supervision for later student distillation.
 """
 
 import os
@@ -54,7 +41,7 @@ from tocard.config import (
 from tocard.data.data_prep import build_mimic_loaders, compute_class_weights_for_loss
 from tocard.models.teacher_model import TeacherModel
 
-# ── 随机种子 ─────────────────────────────────────────────────────────────────
+# Implementation note.
 def seed_everything(seed: int):
     random.seed(seed)
     np.random.seed(seed)
@@ -66,15 +53,15 @@ def seed_everything(seed: int):
 
 seed_everything(SEED)
 
-# ── 设备 ─────────────────────────────────────────────────────────────────────
+# Implementation note.
 _eff_dev = DEVICE
 if _eff_dev == "cuda" and not torch.cuda.is_available():
     _eff_dev = "mps" if torch.backends.mps.is_available() else "cpu"
 device = torch.device(_eff_dev)
-print(f"[INFO] 使用设备: {device}" +
+print(f"[INFO] Info: {device}" +
       (f" ({torch.cuda.get_device_name(0)})" if _eff_dev == "cuda" else ""))
 
-# ── 输出目录 ──────────────────────────────────────────────────────────────────
+# Implementation note.
 save_dir = Path(TEACHER_OUTPUT_DIR)
 save_dir.mkdir(parents=True, exist_ok=True)
 writer = SummaryWriter(save_dir)
@@ -88,33 +75,33 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-# ── 数据 ─────────────────────────────────────────────────────────────────────
-log.info("加载 MIMIC 数据集（use_text=True，Teacher 接收真实放射学报告）...")
+# Implementation note.
+log.info("Loading MIMIC data(use_text=True, Teacher)...")
 try:
     mimic_train_loader, mimic_test_loader = build_mimic_loaders(
         data_dir=DATA_DIR,
         batch_size=BATCH_SIZE,
         use_text=True,
         reports_file=MIMIC_REPORTS_FILE,
-    )
+)
     log.info(f"  train batches: {len(mimic_train_loader)},  test batches: {len(mimic_test_loader)}")
 except FileNotFoundError as e:
-    log.error(f"数据加载失败: {e}")
+    log.error(f"Info: {e}")
     sys.exit(1)
 
 mimic_labels = mimic_train_loader.dataset.labels
 
-# ── 类别权重 ─────────────────────────────────────────────────────────────────
+# Implementation note.
 if USE_WEIGHTED_LOSS:
     cls_weights = compute_class_weights_for_loss(mimic_labels, mode="inverse_freq")
     cls_weights = cls_weights.to(device)
-    log.info(f"类别权重: CHF={cls_weights[0]:.3f}, Normal={cls_weights[1]:.3f}, Pneumonia={cls_weights[2]:.3f}")
+    log.info(f"Info: CHF={cls_weights[0]:.3f}, Normal={cls_weights[1]:.3f}, Pneumonia={cls_weights[2]:.3f}")
 else:
     cls_weights = None
 
-# ── Teacher 模型 ──────────────────────────────────────────────────────────────
-log.info(f"构建 Teacher（freeze_backbone={TEACHER_FREEZE_BACKBONE}, "
-         f"freeze_modulator={TEACHER_FREEZE_MODULATOR}）")
+# Model setup.
+log.info(f"Teacher(freeze_backbone={TEACHER_FREEZE_BACKBONE}, "
+         f"freeze_modulator={TEACHER_FREEZE_MODULATOR})")
 teacher = TeacherModel(
     backbone=BACKBONE,
     num_classes=NUM_CLASSES,
@@ -123,35 +110,35 @@ teacher = TeacherModel(
     freeze_modulator=TEACHER_FREEZE_MODULATOR,
 ).to(device)
 
-t_info = teacher.describe()
-log.info(f"  Backbone: {t_info['backbone']}, feat_ch={t_info['feature_channels']}")
-log.info(f"  总参数: {t_info['total_params']:,}  "
-         f"可训练: {t_info['trainable_params']:,}  "
-         f"冻结: {t_info['frozen_params']:,}")
+t_info  = teacher.describe()
+log.info(f"  Backbone: {t_info ['backbone']}, feat_ch={t_info ['feature_channels']}")
+log.info(f"  Info: {t_info ['total_params']:,}  "
+         f"Info: {t_info ['trainable_params']:,}  "
+         f"Info: {t_info ['frozen_params']:,}")
 
-# ── 多卡支持 ─────────────────────────────────────────────────────────────────
+# Implementation note.
 if torch.cuda.is_available() and torch.cuda.device_count() > 1:
     teacher = nn.DataParallel(teacher)
-    log.info(f"  已启用 DataParallel，共 {torch.cuda.device_count()} GPU")
+    log.info(f"  Using DataParallel, info {torch.cuda.device_count()} GPU")
 
-# ── 损失 & 优化器 & 调度器 ────────────────────────────────────────────────────
+# Implementation note.
 criterion = nn.CrossEntropyLoss(weight=cls_weights)
 criterion = criterion.to(device)
 
-# 只有 requires_grad=True 的参数才参与优化
+# Implementation note.
 trainable_params = [p for p in teacher.parameters() if p.requires_grad]
 optimizer = optim.AdamW(trainable_params, lr=TEACHER_LR, weight_decay=TEACHER_WD)
 scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=TEACHER_N_EPOCHS, eta_min=1e-6)
-log.info(f"优化器: AdamW(lr={TEACHER_LR}, wd={TEACHER_WD}, "
-         f"参数量={sum(p.numel() for p in trainable_params):,}), "
+log.info(f"Info: AdamW(lr={TEACHER_LR}, wd={TEACHER_WD}, "
+         f"info ={sum(p.numel() for p in trainable_params):,}), "
          f"scheduler: CosineAnnealing(T_max={TEACHER_N_EPOCHS})")
 
-# ── 指标计算 ─────────────────────────────────────────────────────────────────
+# Implementation note.
 LABEL_NAMES = ["CHF", "Normal", "Pneumonia"]
 
 
 def compute_metrics(gt_labels: np.ndarray, pd_probs: np.ndarray):
-    """多分类 AUC、Accuracy、Per-Class AUC"""
+    """Compute classification metrics."""
     n_classes = pd_probs.shape[1]
     gt_bin = label_binarize(gt_labels, classes=list(range(n_classes)))
     auc_per_class = {}
@@ -168,9 +155,9 @@ def compute_metrics(gt_labels: np.ndarray, pd_probs: np.ndarray):
     return acc, auc_macro, auc_list
 
 
-# ── Attention 可视化 ─────────────────────────────────────────────────────────
+# Attention-flow handling.
 def save_attention_visualization(model, loader, device, epoch, save_dir, num_samples=12):
-    """保存 Teacher 产生的 A_T 热图，叠加在原图上，直观展示"看哪了"."""
+    """Prepare model-related info rmation."""
     import matplotlib.pyplot as plt
 
     model.eval()
@@ -185,7 +172,7 @@ def save_attention_visualization(model, loader, device, epoch, save_dir, num_sam
     attn_np = attn.detach().cpu().numpy()[:n]   # [n, 1, 7, 7]
     imgs_np = imgs[:n].cpu().numpy()
 
-    # 上采样 7x7 → 224x224 以便叠加
+    # Implementation note.
     up = nn.Upsample(size=(224, 224), mode="bilinear", align_corners=False)
 
     cols = 4
@@ -199,12 +186,12 @@ def save_attention_visualization(model, loader, device, epoch, save_dir, num_sam
         img_disp = img_disp * np.array([0.229, 0.224, 0.225]) + np.array([0.485, 0.456, 0.406])
         img_disp = np.clip(img_disp, 0, 1)
 
-        # 上半部分：原图
+        # Implementation note.
         axes[r * 2, c].imshow(img_disp)
         axes[r * 2, c].set_title(f"{LABEL_NAMES[labels[i]]}", fontsize=8)
         axes[r * 2, c].axis("off")
 
-        # 下半部分：原图 + 热图叠加
+        # Implementation note.
         axes[r * 2 + 1, c].imshow(img_disp)
         heat = attn_np[i, 0]
         heat_up = np.repeat(np.repeat(heat, 32, axis=0), 32, axis=1)  # 7→224
@@ -212,7 +199,7 @@ def save_attention_visualization(model, loader, device, epoch, save_dir, num_sam
         axes[r * 2 + 1, c].set_title(f"A_T", fontsize=8)
         axes[r * 2 + 1, c].axis("off")
 
-    # 隐藏多余的空子图
+    # Implementation note.
     for i in range(n, rows * cols):
         r, c = divmod(i, cols)
         axes[r * 2, c].axis("off")
@@ -222,10 +209,10 @@ def save_attention_visualization(model, loader, device, epoch, save_dir, num_sam
     path = save_dir / f"attn_teacher_epoch{epoch:03d}.png"
     fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
-    log.info(f"  [Viz] 保存 Teacher attention: {path.name}")
+    log.info(f"  [Viz] Teacher attention: {path.name}")
 
 
-# ── 训练单 epoch ─────────────────────────────────────────────────────────────
+# Training loop handling.
 def train_one_epoch(loader, model, criterion, optimizer, device, epoch):
     model.train()
     total_loss = 0.0
@@ -258,7 +245,7 @@ def train_one_epoch(loader, model, criterion, optimizer, device, epoch):
     }
 
 
-# ── 验证 ─────────────────────────────────────────────────────────────────────
+# Implementation note.
 @torch.no_grad()
 def validate(loader, model, criterion, device, phase="Val"):
     model.eval()
@@ -296,7 +283,7 @@ def validate(loader, model, criterion, device, phase="Val"):
     }
 
 
-# ── 保存模型 ─────────────────────────────────────────────────────────────────
+# Implementation note.
 def save_checkpoint(model, metrics, save_dir, prefix="teacher"):
     path = save_dir / f"{prefix}_best_model.pth"
     state = model.module.state_dict() if isinstance(model, nn.DataParallel) else model.state_dict()
@@ -304,7 +291,7 @@ def save_checkpoint(model, metrics, save_dir, prefix="teacher"):
     return path
 
 
-# ── 训练主循环 ────────────────────────────────────────────────────────────────
+# Implementation note.
 best_auc = 0.0
 best_acc = 0.0
 history = {k: [] for k in [
@@ -315,11 +302,11 @@ history = {k: [] for k in [
 ]}
 
 log.info(f"\n{'=' * 60}\n"
-         f"开始 Teacher 预训练，共 {TEACHER_N_EPOCHS} epochs\n"
+         f"Teacher, info {TEACHER_N_EPOCHS} epochs\n"
          f"  - freeze_backbone  = {TEACHER_FREEZE_BACKBONE}\n"
          f"  - freeze_modulator = {TEACHER_FREEZE_MODULATOR}\n"
-         f"  - 学习率           = {TEACHER_LR}\n"
-         f"  - 保存依据          = {TEACHER_SAVE_BEST_BY}\n"
+         f"  - info = {TEACHER_LR}\n"
+         f"  - info = {TEACHER_SAVE_BEST_BY}\n"
          f"{'=' * 60}")
 t0 = time.time()
 
@@ -329,12 +316,12 @@ for epoch in range(1, TEACHER_N_EPOCHS + 1):
     # ── Train ───────────────────────────────────────────────────────────────
     train_metrics = train_one_epoch(
         mimic_train_loader, teacher, criterion, optimizer, device, epoch
-    )
+)
     scheduler.step()
 
     log.info(
         f"  Train  loss={train_metrics['loss']:.4f}  acc={train_metrics['acc']:.4f}"
-    )
+)
 
     # ── Validate ─────────────────────────────────────────────────────────────
     val_metrics = validate(mimic_test_loader, teacher, criterion, device, phase="Val")
@@ -345,7 +332,7 @@ for epoch in range(1, TEACHER_N_EPOCHS + 1):
         f"acc={val_metrics['acc']:.4f}  "
         f"auc={val_metrics['auc']:.4f}  "
         f"(CHF={auc_list[0]:.3f}, Normal={auc_list[1]:.3f}, Pneumonia={auc_list[2]:.3f})"
-    )
+)
 
     # ── TensorBoard ──────────────────────────────────────────────────────────
     w = writer
@@ -359,13 +346,13 @@ for epoch in range(1, TEACHER_N_EPOCHS + 1):
     w.add_scalar("AUC/val_pneumonia", auc_list[2], epoch)
     w.add_scalar("LR", lr, epoch)
 
-    # ── Attention 可视化（每 5 个 epoch）──────────────────────────────────
+    # Attention-flow handling.
     if epoch % 5 == 0:
         save_attention_visualization(
             teacher, mimic_test_loader, device, epoch, save_dir, num_samples=12
-        )
+)
 
-    # ── 保存最佳模型 ──────────────────────────────────────────────────────────
+    # Implementation note.
     do_save = False
     if TEACHER_SAVE_BEST_BY == "auc":
         do_save = val_metrics["auc"] > best_auc
@@ -378,14 +365,14 @@ for epoch in range(1, TEACHER_N_EPOCHS + 1):
 
     if do_save:
         path = save_checkpoint(teacher, val_metrics, save_dir, prefix="teacher")
-        log.info(f"  [Save] ★ 新最佳模型 (acc={val_metrics['acc']:.4f}, "
+        log.info(f"  [Save] ★ (acc={val_metrics['acc']:.4f}, "
                  f"auc={val_metrics['auc']:.4f}): {path.name}")
 
-    # ── 保存最后一轮模型 ─────────────────────────────────────────────────────
+    # Implementation note.
     if epoch == TEACHER_N_EPOCHS:
         last_path = save_checkpoint(teacher, val_metrics, save_dir, prefix="teacher_last")
 
-    # ── 历史记录 ──────────────────────────────────────────────────────────────
+    # Implementation note.
     for k, v in {
         "train_loss": train_metrics["loss"],
         "train_acc": train_metrics["acc"],
@@ -403,11 +390,11 @@ for epoch in range(1, TEACHER_N_EPOCHS + 1):
     log.info(f"  [time] {elapsed:.0f}s ({elapsed / epoch:.1f}s/epoch)  "
              f"best_auc={best_auc:.4f}")
 
-# ── 保存训练历史 ─────────────────────────────────────────────────────────────
+# Implementation note.
 history_path = save_dir / "training_history.json"
 with open(history_path, "w") as f:
     json.dump(history, f, indent=2)
-log.info(f"\n[dONE] Teacher 预训练完成！best_auc={best_auc:.4f}")
-log.info(f"  模型保存于: {save_dir}")
-log.info(f"  运行日志:   {save_dir / 'train_teacher.log'}")
-log.info(f"  训练曲线:   tensorboard --logdir={save_dir}")
+log.info(f"\n[dONE] Teacher！best_auc={best_auc:.4f}")
+log.info(f"  Info: {save_dir}")
+log.info(f"  Info:   {save_dir / 'train_teacher.log'}")
+log.info(f"  Info:   tensorboard --logdir={save_dir}")
